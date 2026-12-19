@@ -5,6 +5,12 @@ Some jobs look open on Handshake after the employer has already closed them. Thi
 **Live link:** https://arnovkandlikar.github.io/handshake-still-open/
 Everything in it is made up: the student, companies, jobs and reports. It isn't connected to Handshake.
 
+## Why I picked this
+
+I've run into this myself, and it's a common problem: a job looks open on Handshake, then the employer's site says it's closed. [Other students have described the same thing](https://thegreyhound.org/19535/opinion/is-handshake-reliable-for-students-searching-for-internships/).
+
+I chose it over employers not replying, which a prototype can't fix, and application tracking, which Handshake launched in October 2026.
+
 ## What it does
 
 1. You open a job and click **Apply externally**.
@@ -34,7 +40,7 @@ node --test
 
 ## How I used AI
 
-I used Claude Code to research student complaints, write the code and test it. It gave me a shortlist of problems, and I picked this one.
+I used Claude Code to research student complaints, write the code and test it.
 
 **My rules for working with it here:**
 
