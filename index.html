@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jobs | Handshake prototype with made-up data</title>
+<meta name="description" content="A student prototype: tell Handshake when a job turns out to be closed, so the next student doesn't waste an application.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23D3FB52'/%3E%3Cpath d='M12 7h4l-1.5 8h3L19 7h4l-4 18h-4l1.600-8h-3L12 25H8z' fill='%2304191B'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="proto"><span>Prototype with made-up data</span><button id="reset" type="button">Reset demo</button></div>
+<div class="shell">
+  <nav class="side" id="side" aria-label="Main"></nav>
+  <div class="page">
+    <header class="top">
+      <strong>Jobs</strong>
+      <nav class="tabs" id="tabs" aria-label="Jobs"></nav>
+      <button class="bell" id="bell" type="button" data-nav="Notifications" aria-label="Notifications"></button>
+      <span class="avatar" title="Sam Okafor (made-up student)">SO</span>
+    </header>
+    <div class="searchrow">
+      <label class="search"><span class="sr">Search jobs</span><span id="searchIcon"></span><input id="q" type="search" placeholder="Describe a job you want" autocomplete="off"></label>
+      <div class="drops" id="drops"></div>
+      <button class="btn clear" type="button" data-clear>Clear all</button>
+    </div>
+    <div class="filters" id="filters" role="group" aria-label="Shortcuts"></div>
+    <main class="split" id="split">
+      <section class="list" id="list" aria-label="Job results"></section>
+      <section class="detail" id="detail" aria-label="Job details" tabindex="-1"></section>
+    </main>
+  </div>
+</div>
+<dialog id="site" aria-labelledby="siteTitle"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="freshness.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
