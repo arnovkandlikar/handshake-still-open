@@ -32,6 +32,18 @@ To test the flagging rules (needs Node):
 node --test
 ```
 
+## How I used AI
+
+I used Claude Code to research student complaints, write the code and test it. It gave me a shortlist of problems, and I picked this one.
+
+**My rules for working with it here:**
+
+- Made-up data only, with nothing copied from my account.
+- It can look around Handshake, but it can't apply to jobs, message anyone or submit anything.
+- Nothing goes public until I say yes.
+
+**One output I changed:** the first version of the jobs page was the AI's guess, based on Handshake's public pages. The side menu, tabs and job cards didn't match the real thing. I gave it access to the signed-in page, and the layout was rebuilt from that, because the idea only makes sense if it looks like it belongs in Handshake.
+
 ## A choice in how the code works
 
 The app never stores "this job is closed". It stores what happened (a report, an application, an employer confirming) and works out the label from that each time, in `freshness.js`. So undoing an answer, an employer confirming, or old reports expiring all work without extra code, and the rules can be tested without opening the page.
