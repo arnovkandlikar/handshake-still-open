@@ -1,10 +1,10 @@
 const { freshness, REPORTS_TO_FLAG } = window.Freshness;
 const $ = (id) => document.getElementById(id);
-const KEY = 'still-open-v1';
+const KEY = 'still-open-v2';
 const FAIL_ONCE = new URLSearchParams(location.search).has('fail'); // ?fail shows the error state
 
 /* ---------- state ---------- */
-const blank = () => ({ saved: [], hidden: [], answers: {} }); // answers: { jobId: 'applied' | 'closed' }
+const blank = () => ({ saved: [], hidden: [], answers: {}, checks: {} }); // answers: { jobId: 'applied' | 'closed' }, checks: { jobId: 'open' | 'closed' | 'unclear' }
 let store = blank();
 try { store = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* private mode: keep it in memory */ }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* same */ } };
@@ -17,18 +17,22 @@ function sendAnswer(jobId, answer) {
   return new Promise((resolve, reject) => setTimeout(() => {
     if (FAIL_ONCE && !failed) { failed = true; return reject(new Error('offline')); }
     store.answers[jobId] = answer; // one answer per student, so nobody can report twice
+    delete store.checks[jobId];
+    if (answer === 'closed') store.checks[jobId] = job(jobId).page; // a real version would read the employer's page here
     persist();
     resolve();
-  }, 500));
+  }, answer === 'closed' ? 1300 : 500));
 }
 
 /* ---------- helpers ---------- */
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const poss = (j) => esc(j.company) + (j.company.endsWith('s') ? '’' : '’s');
 const job = (id) => JOBS.find((j) => j.id === id);
 const mine = (id) => store.answers[id];
 function signal(j) {
   const a = mine(j.id);
-  const extra = a ? [{ type: a === 'closed' ? 'report' : 'applied', daysAgo: 0 }] : [];
+  const extra = a === 'applied' ? [{ type: 'applied', daysAgo: 0 }]
+    : a === 'closed' ? [{ type: 'report', daysAgo: 0 }, { type: 'check', result: store.checks[j.id], daysAgo: 0 }] : [];
   return freshness([...j.events, ...extra]);
 }
 const ago = (d) => (d === 0 ? 'today' : d === 1 ? 'yesterday' : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago`);
@@ -45,7 +49,7 @@ function toast(text) { $('toast').textContent = text; $('toast').classList.add('
 
 /* ---------- list ---------- */
 const FILTERS = {
-  few: ['🤫 Under 10 applicants', (j) => j.applicants < 10], open: ['🚪 Hide reported closed', (j) => signal(j).status !== 'closed'],
+  few: ['🤫 Under 10 applicants', (j) => j.applicants < 10], open: ['🚪 Hide closed', (j) => signal(j).status !== 'closed'],
   remote: ['🏠 Remote', (j) => j.mode === 'Remote'], software: ['💻 Software', (j) => j.field === 'software'], data: ['📊 Data', (j) => j.field === 'data'],
 };
 // Flagged jobs sink, but only when the list is rebuilt, so a card never jumps away as you answer.
@@ -56,7 +60,7 @@ function rebuild() {
 }
 function tags(j) {
   const s = signal(j); const t = [];
-  if (s.status === 'closed') t.push(`<span class="tag warn">${icon('warn', 14)}Reported closed</span>`);
+  if (s.status === 'closed') t.push(`<span class="tag warn">${icon('warn', 14)}${s.by === 'check' ? 'Closed' : 'Reported closed'}</span>`);
   if (s.status === 'open') t.push(`<span class="tag ok">${icon('check', 14)}Confirmed open</span>`);
   if (mine(j.id) === 'applied') t.push('<span class="tag plain">Applied</span>');
   if (j.applicants < 10) t.push('<span class="tag plain">Under 10 applicants</span>');
@@ -85,7 +89,11 @@ function drawList() {
 /* ---------- detail ---------- */
 function signalLine(j, s) {
   if (s.status !== 'open') return '';
-  const who = s.proof.type === 'employer' ? `${esc(j.company)} confirmed they’re still hiring.` : 'A student got through to the application.';
+  const who = {
+    employer: `${esc(j.company)} confirmed they’re still hiring.`,
+    check: `We checked ${poss(j)} site and it’s taking applications.`,
+    applied: 'A student got through to the application.',
+  }[s.proof.type];
   return `<div class="signal ok">${icon('check')}<div><b>Confirmed open ${ago(s.proof.daysAgo)}</b><p>${who}</p></div></div>`;
 }
 function similar(j) {
@@ -100,22 +108,31 @@ function similarBlock(j) {
 function actionArea(j, s) {
   if (ui.asking === j.id) {
     const busy = ui.sending ? 'disabled' : '';
-    const b = (a, l, c = '') => `<button class="btn ${c}" type="button" data-answer="${a}" ${busy}>${ui.sending === a ? 'Sending…' : l}</button>`;
-    return `<div class="box" id="ask" tabindex="-1"><h2>Did you apply to this job?</h2><p>If it was closed, telling us helps warn other students.</p>
+    const b = (a, l, c = '') => `<button class="btn ${c}" type="button" data-answer="${a}" ${busy}>${ui.sending === a ? (a === 'closed' ? 'Checking…' : 'Sending…') : l}</button>`;
+    return `<div class="box" id="ask" tabindex="-1"><h2>Did you apply to this job?</h2><p role="status">${ui.sending === 'closed' ? `Checking ${poss(j)} site…` : 'If it was closed, we’ll check the employer’s site right away.'}</p>
       ${ui.error ? '<p class="err" role="alert">That didn’t send. Check your connection and try again.</p>' : ''}
       <div class="actions answers">${b('applied', 'Yes, I applied')}${b('no', 'No, not yet')}${b('closed', 'It was closed')}</div></div>`;
   }
   const a = mine(j.id); const save = `<button class="btn" type="button" data-save="${j.id}">${icon('save', 16, store.saved.includes(j.id) ? 'currentColor' : 'none')}${store.saved.includes(j.id) ? 'Saved' : 'Save'}</button>`;
   const apply = (l, c) => `<button class="btn ${c}" type="button" data-apply="${j.id}">${icon('out', 16)}${l}</button>`;
   const undo = `<button class="textbtn" type="button" data-undo="${j.id}">Undo my answer</button>`;
+  const box = (title, text, rest = '', c = '') => `<div class="box ${c}" id="ask" tabindex="-1"><h2>${title}</h2><p>${text}</p>${rest}</div>`;
+  const name = esc(j.company);
   if (s.status === 'closed') {
-    return `<div class="box warn" id="ask" tabindex="-1"><h2>${s.reports} students say this job is closed</h2>
-      <p>${a === 'closed' ? 'Thanks, your report helped. ' : ''}We’ve asked ${esc(j.company)} to confirm. This label goes away if they say it’s still open.</p>
-      ${a === 'closed' ? '' : `<div class="actions">${apply('Check employer site', '')}${save}</div>`}${a ? undo : ''}</div>`;
+    const look = a === 'closed' ? '' : `<div class="actions">${apply('Check employer site', '')}${save}</div>`;
+    if (s.by === 'check') {
+      return box('This job is closed', a === 'closed'
+        ? `Thanks for telling us. We checked ${poss(j)} site and it’s no longer taking applications, so we’re warning other students now.`
+        : `A student told us, so we checked ${poss(j)} site ${ago(s.when)}. It’s no longer taking applications.`, look, 'warn');
+    }
+    return box(`${s.reports} students say this job is closed`, `We can’t check ${poss(j)} site because it needs a sign-in, so this is based on student reports. We’ve asked them to confirm.`, look + (a ? undo : ''), 'warn');
+  }
+  if (a === 'closed' && store.checks[j.id] === 'open') {
+    return box('This job still looks open', `We checked ${poss(j)} site and it’s taking applications, so we haven’t added a warning.`, `<div class="actions">${save}${apply('Apply externally', 'dark')}</div>`);
   }
   if (a === 'closed') {
     const left = REPORTS_TO_FLAG - s.reports;
-    return `<div class="box" id="ask" tabindex="-1"><h2>Thanks for telling us</h2><p>We’ll warn other students if ${left} more ${left === 1 ? 'person says' : 'people say'} the same.</p>${undo}</div>`;
+    return box('Thanks for telling us', `We can’t check ${poss(j)} site because it needs a sign-in. We’ve asked them to confirm, and we’ll warn other students if ${left} more ${left === 1 ? 'person says' : 'people say'} the same.`, undo);
   }
   if (a === 'applied') return `<div class="box" id="ask" tabindex="-1"><h2>You applied</h2><p>Your answer also shows other students this job is still open.</p>${undo}</div>`;
   return `<div class="actions">${save}<button class="btn extra" type="button" data-nav="Share">Share ${icon('down', 14)}</button>${apply('Apply externally', 'dark')}<button class="btn extra" type="button" data-nav="Tailor resume">${icon('doc', 16)}Tailor resume</button><button class="btn extra ghost" type="button" data-nav="More actions" aria-label="More actions for this job">${icon('dots', 18)}</button></div>`;
@@ -125,7 +142,7 @@ function drawDetail() {
   $('split').classList.toggle('viewing', !!ui.viewing);
   document.querySelector('.page').classList.toggle('viewing-page', !!ui.viewing);
   if (!j) { $('detail').innerHTML = '<div class="empty"><h2>Pick a job to see the details</h2></div>'; return; }
-  const s = signal(j); const reported = s.status === 'closed' || mine(j.id) === 'closed';
+  const s = signal(j); const reported = s.status === 'closed' || (mine(j.id) === 'closed' && store.checks[j.id] !== 'open');
   $('detail').innerHTML = `<button class="back" type="button" data-back>${icon('back')}All jobs</button>
     ${co(j)}<h1>${esc(j.title)}</h1><p class="sub">Posted ${ago(j.posted)} ∙ Apply by ${dateIn(j.closes)}</p>
     ${mine(j.id) === 'closed' ? '' : signalLine(j, s)}${actionArea(j, s)}${reported && ui.asking !== j.id ? similarBlock(j) : ''}
@@ -140,9 +157,11 @@ function select(id) { ui.selected = id; ui.viewing = true; if (ui.asking !== id)
 function openSite(j) {
   const host = `careers.${j.company.toLowerCase().replace(/[^a-z]+/g, '')}.example`;
   $('site').innerHTML = `<div class="bar"><span>${host}</span><button class="btn" type="button" data-close>Back to Handshake</button></div>
-    <div class="site"><div class="brand" style="color:${j.color}">${esc(j.company)}</div>${j.employerClosed
-      ? '<h2 id="siteTitle">This position is no longer accepting applications</h2><p>Thank you for your interest. Please check back for future openings.</p>'
-      : `<h2 id="siteTitle">${esc(j.title)}</h2><p>We’re accepting applications until ${dateIn(j.closes)}.</p><button type="button" style="background:${j.color}" data-close>Submit application</button>`}</div>`;
+    <div class="site"><div class="brand" style="color:${j.color}">${esc(j.company)}</div>${{
+      closed: '<h2 id="siteTitle">This position is no longer accepting applications</h2><p>Thank you for your interest. Please check back for future openings.</p>',
+      unclear: '<p>Signed in to your candidate account</p><h2 id="siteTitle">This position has been filled</h2><p>Thank you for your interest. Please check back for future openings.</p>',
+      open: `<h2 id="siteTitle">${esc(j.title)}</h2><p>We’re accepting applications until ${dateIn(j.closes)}.</p><button type="button" style="background:${j.color}" data-close>Submit application</button>`,
+    }[j.page]}</div>`;
   $('site').showModal();
 }
 $('site').addEventListener('close', () => { ui.asking = ui.selected; ui.error = false; drawDetail(); $('ask')?.focus(); });
@@ -169,7 +188,7 @@ document.addEventListener('click', (e) => {
   else if (d.apply) openSite(job(d.apply));
   else if ('close' in d) $('site').close();
   else if (d.answer) answer(d.answer);
-  else if (d.undo) { delete store.answers[d.undo]; persist(); draw(); toast('Your answer was removed'); $('detail').focus({ preventScroll: true }); }
+  else if (d.undo) { delete store.answers[d.undo]; delete store.checks[d.undo]; persist(); draw(); toast('Your answer was removed'); $('detail').focus({ preventScroll: true }); }
   else if ('back' in d) { const id = ui.selected; ui.viewing = false; draw(); document.querySelector(`.open[data-job="${id}"]`)?.focus(); }
   else if ('nav' in d) { if (d.nav === 'Jobs') { ui.viewing = false; ui.tab = 'Search'; rebuild(); draw(); } else toast(`${d.nav} isn’t part of this prototype`); }
   else if (b.id === 'reset') { store = blank(); persist(); location.reload(); }
